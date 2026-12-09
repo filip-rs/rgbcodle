@@ -114,28 +114,30 @@
 		/>
 	</div>
 
-	<Board
-		target={game.target}
-		guesses={game.result.guesses}
-		hard={game.result.hard}
-		draft={game.draft}
-		{draftError}
-		onsetcursor={(i: 0 | 1 | 2) => dispatch({ type: 'set-cursor', cursor: i })}
-	/>
-
-	{#if !finished}
-		<Keypad
-			ondigit={(d: string) => dispatch({ type: 'digit', digit: d })}
-			onbackspace={() => dispatch({ type: 'backspace' })}
-			onnudge={(dir: 1 | -1) => dispatch({ type: dir === 1 ? 'up' : 'down' })}
-			onsubmit={submit}
+	<div class="board-and-input">
+		<Board
+			target={game.target}
+			guesses={game.result.guesses}
+			hard={game.result.hard}
+			draft={game.draft}
+			{draftError}
+			onsetcursor={(i: 0 | 1 | 2) => dispatch({ type: 'set-cursor', cursor: i })}
 		/>
-	{:else}
-		<div class="finished">
-			<p>{game.result.status === 'won' ? 'Solved.' : 'Out of guesses.'}</p>
-			<p class="target">rgb({game.target.r}, {game.target.g}, {game.target.b})</p>
-		</div>
-	{/if}
+
+		{#if !finished}
+			<Keypad
+				ondigit={(d: string) => dispatch({ type: 'digit', digit: d })}
+				onbackspace={() => dispatch({ type: 'backspace' })}
+				onnudge={(dir: 1 | -1) => dispatch({ type: dir === 1 ? 'up' : 'down' })}
+				onsubmit={submit}
+			/>
+		{:else}
+			<div class="finished">
+				<p>{game.result.status === 'won' ? 'Solved.' : 'Out of guesses.'}</p>
+				<p class="target">rgb({game.target.r}, {game.target.g}, {game.target.b})</p>
+			</div>
+		{/if}
+	</div>
 </div>
 
 <style>
@@ -144,10 +146,47 @@
 		flex-direction: column;
 		gap: var(--sp-4);
 		width: 100%;
+		margin: 0 auto;
+	}
+
+	.board-and-input {
+		display: flex;
+		flex-direction: column;
+		gap: var(--sp-4);
+		width: 100%;
 	}
 
 	.swatch-area {
 		height: clamp(96px, 24dvh, 320px);
+	}
+
+	@media (max-height: 720px) {
+		.swatch-area {
+			height: clamp(72px, 16dvh, 200px);
+		}
+	}
+
+	@media (min-width: 900px) {
+		.game {
+			flex-direction: row;
+			align-items: center;
+			gap: 48px;
+			max-width: 1080px;
+			margin: 0 auto;
+			flex: 1;
+		}
+
+		.swatch-area {
+			width: min(70vh, 560px);
+			flex: none;
+			height: auto;
+			aspect-ratio: 1;
+		}
+
+		.board-and-input {
+			flex: 1;
+			max-width: 460px;
+		}
 	}
 
 	.finished {

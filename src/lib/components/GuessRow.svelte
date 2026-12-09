@@ -43,7 +43,7 @@
 
 	.row :global(.tile) {
 		width: 100%;
-		height: 56px;
+		height: var(--tile-h);
 	}
 
 	.swatch {

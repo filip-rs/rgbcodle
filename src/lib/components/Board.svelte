@@ -100,7 +100,7 @@
 	}
 
 	.empty .tile {
-		height: 56px;
+		height: var(--tile-h);
 		border-radius: var(--r-tile);
 		border: 1px dashed var(--line);
 	}

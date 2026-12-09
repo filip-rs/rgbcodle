@@ -79,4 +79,14 @@
 		flex-direction: column;
 		padding: var(--sp-3) var(--sp-4) var(--sp-4);
 	}
+
+	@media (min-width: 900px) {
+		.app {
+			max-width: none;
+		}
+
+		main {
+			justify-content: center;
+		}
+	}
 </style>

@@ -51,7 +51,7 @@
 	}
 
 	.cell {
-		height: 56px;
+		height: var(--tile-h);
 		border-radius: var(--r-tile);
 		border: 1px solid var(--text-dim);
 		display: grid;

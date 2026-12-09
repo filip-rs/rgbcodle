@@ -68,8 +68,8 @@
 
 <style>
 	.tile {
-		width: 56px;
-		height: 56px;
+		width: 100%;
+		height: var(--tile-h);
 		border-radius: var(--r-tile);
 		border: 1px solid var(--line);
 		display: grid;

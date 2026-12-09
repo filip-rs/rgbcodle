@@ -16,6 +16,8 @@
 	--r-tile: 10px;
 	--r-key: 10px;
 
+	--tile-h: 56px;
+
 	--sp-1: 4px;
 	--sp-2: 8px;
 	--sp-3: 12px;
@@ -101,5 +103,11 @@ textarea {
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
+	}
+}
+
+@media (max-height: 720px) {
+	:root {
+		--tile-h: 36px;
 	}
 }
