@@ -2,7 +2,7 @@ import { CLOSE, FAR } from './constants';
 import type { Channel, ChannelFeedback, GuessFeedback, RGB } from './types';
 import { matchPercent } from './color';
 
-function evaluateChannel(guess: number, target: number): ChannelFeedback {
+export function evaluateChannel(guess: number, target: number): ChannelFeedback {
 	const diff = target - guess;
 	const abs = Math.abs(diff);
 	const direction = diff > 0 ? 'up' : diff < 0 ? 'down' : null;

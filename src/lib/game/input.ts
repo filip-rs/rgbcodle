@@ -1,111 +1,90 @@
-import type { Draft, DraftAction, RGB } from './types';
+import type { CellIndex, Draft, DraftAction, RGB } from './types';
 
-export function emptyDraft(carry: RGB | null = null, startCursor: 0 | 1 | 2 = 0): Draft {
+export function emptyDraft(carry: RGB | null = null, cursor: CellIndex = 0): Draft {
 	if (carry) {
 		return {
 			cells: [String(carry.r), String(carry.g), String(carry.b)],
-			cursor: startCursor,
+			cursor,
 			fresh: [true, true, true]
 		};
 	}
-	return { cells: ['', '', ''], cursor: startCursor, fresh: [false, false, false] };
+	return { cells: ['', '', ''], cursor, fresh: [false, false, false] };
 }
 
 export function draftValue(draft: Draft): RGB | null {
-	const n = draft.cells.map((c) => (c === '' ? null : Number(c)));
-	if (n.some((v) => v === null)) return null;
-	return { r: n[0]!, g: n[1]!, b: n[2]! };
+	if (draft.cells.some((c) => c === '')) return null;
+	const [r, g, b] = draft.cells.map(Number);
+	return { r, g, b };
 }
 
-function cellValue(cell: string): number {
-	return cell === '' ? 0 : Number(cell);
-}
-
-function setCell(draft: Draft, i: 0 | 1 | 2, value: string): Draft {
-	const cells = [...draft.cells] as [string, string, string];
-	const fresh = [...draft.fresh] as [boolean, boolean, boolean];
+function withCell(draft: Draft, i: CellIndex, value: string): Draft {
+	const cells = [...draft.cells] as Draft['cells'];
+	const fresh = [...draft.fresh] as Draft['fresh'];
 	cells[i] = value;
 	fresh[i] = false;
-	return { ...draft, cells, fresh };
+	return { cells, fresh, cursor: draft.cursor };
 }
 
-function nextCursor(draft: Draft): 0 | 1 | 2 {
-	return Math.min(2, draft.cursor + 1) as 0 | 1 | 2;
+function clamp(v: number): number {
+	return Math.max(0, Math.min(255, v));
 }
 
-function appendDigit(draft: Draft, d: string): Draft {
+// A cell is "done" once another digit can't fit, so the cursor can move on by itself.
+function isComplete(cell: string): boolean {
+	return cell.length === 3 || Number(cell) * 10 > 255;
+}
+
+function typeDigit(draft: Draft, d: string): Draft {
 	const i = draft.cursor;
-	const cell = draft.cells[i];
-	if (draft.fresh[i]) {
-		const next = setCell(draft, i, d);
-		return { ...next, cursor: nextCursor(draft) };
-	}
+	const cell = draft.fresh[i] ? '' : draft.cells[i];
 	const candidate = cell + d;
-	const value = Number(candidate);
-	if (candidate.length <= 3 && value <= 255) {
-		const next = setCell(draft, i, candidate);
-		if (candidate.length === 3 || value * 10 > 255) {
-			return { ...next, cursor: nextCursor(next) };
-		}
+
+	if (Number(candidate) <= 255 && candidate.length <= 3) {
+		const next = withCell(draft, i, candidate);
+		if (isComplete(candidate) && i < 2) next.cursor = (i + 1) as CellIndex;
 		return next;
 	}
-	if (cell !== '' && i < 2) {
-		const moved = { ...draft, cursor: (i + 1) as 0 | 1 | 2 };
-		return appendDigit(moved, d);
+
+	if (i < 2) {
+		// The current number is finished, so this digit starts the next one.
+		const j = (i + 1) as CellIndex;
+		const next = withCell(draft, j, d);
+		next.cursor = j;
+		return next;
 	}
+
 	return { ...draft, error: 'range' };
 }
 
-function nudge(draft: Draft, amount: number): Draft {
-	const i = draft.cursor;
-	const value = Math.max(0, Math.min(255, cellValue(draft.cells[i]) + amount));
-	return setCell(draft, i, String(value));
-}
-
-function clearError(draft: Draft): Draft {
-	return 'error' in draft ? { ...draft, error: undefined } : draft;
+function backspace(draft: Draft): Draft {
+	let i = draft.cursor;
+	if (draft.cells[i] === '' && i > 0) i = (i - 1) as CellIndex;
+	const cell = draft.cells[i];
+	const next = withCell(draft, i, draft.fresh[i] ? '' : cell.slice(0, -1));
+	next.cursor = i;
+	return next;
 }
 
 export function reduceDraft(draft: Draft, action: DraftAction): Draft {
+	const d: Draft = { cells: draft.cells, cursor: draft.cursor, fresh: draft.fresh };
 	switch (action.type) {
-		case 'digit': {
-			if (!/^[0-9]$/.test(action.digit ?? '')) return draft;
-			return appendDigit(clearError(draft), action.digit!);
-		}
-		case 'backspace': {
-			draft = clearError(draft);
-			const i = draft.cursor;
-			if (draft.cells[i] !== '') {
-				return setCell(draft, i, draft.cells[i].slice(0, -1));
-			}
-			if (i > 0) {
-				const prev = (i - 1) as 0 | 1 | 2;
-				return setCell({ ...draft, cursor: prev }, prev, '');
-			}
-			return draft;
-		}
+		case 'digit':
+			return /^[0-9]$/.test(action.digit) ? typeDigit(d, action.digit) : d;
+		case 'backspace':
+			return backspace(d);
+		case 'delete':
+			return withCell(d, d.cursor, '');
 		case 'left':
-			return clearError({ ...draft, cursor: Math.max(0, draft.cursor - 1) as 0 | 1 | 2 });
+			return { ...d, cursor: Math.max(0, d.cursor - 1) as CellIndex };
 		case 'right':
-		case 'tab':
-			return clearError({ ...draft, cursor: nextCursor(draft) });
-		case 'up':
-			return nudge(clearError(draft), action.shift ? 10 : 1);
-		case 'down':
-			return nudge(clearError(draft), action.shift ? -10 : -1);
+			return { ...d, cursor: Math.min(2, d.cursor + 1) as CellIndex };
 		case 'set-cursor':
-			return clearError({ ...draft, cursor: action.cursor ?? 0 });
-		case 'paste': {
-			const v = action.value;
-			if (!v) return draft;
-			return {
-				cells: [String(v.r), String(v.g), String(v.b)],
-				cursor: 0,
-				fresh: [true, true, true]
-			};
+			return { ...d, cursor: action.cursor };
+		case 'nudge': {
+			const current = d.cells[d.cursor] === '' ? 0 : Number(d.cells[d.cursor]);
+			return withCell(d, d.cursor, String(clamp(current + action.amount)));
 		}
-		case 'reset':
-			return emptyDraft(action.carry ?? null, action.startCursor ?? 0);
+		case 'paste':
+			return emptyDraft(action.value, 0);
 	}
-	return draft;
 }

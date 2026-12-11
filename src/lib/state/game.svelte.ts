@@ -1,112 +1,86 @@
 import { emptyDraft, draftValue, reduceDraft } from '../game/input';
-import { isWin, evaluateGuess } from '../game/feedback';
+import { CHANNELS, evaluateGuess, isWin, sameColor } from '../game/feedback';
 import { MAX_GUESSES } from '../game/constants';
-import type { Draft, DraftAction, Mode, RGB, Result } from '../game/types';
+import type { CellIndex, Draft, DraftAction, Mode, RGB, Result, Status } from '../game/types';
 import { settings } from './settings.svelte';
-import { results } from './results.svelte';
 
 export type SubmitOutcome = 'ok' | 'empty' | 'duplicate' | 'done';
 
-class Game {
-	mode = $state<Mode>('daily');
-	puzzle = $state(0);
-	target = $state<RGB>({ r: 0, g: 0, b: 0 });
-	result = $state<Result>({ guesses: [], status: 'playing', hard: false });
+export interface GameOptions {
+	mode: Mode;
+	/** Puzzle number, or null in practice. */
+	puzzle: number | null;
+	target: RGB;
+	saved?: Result;
+	/** Called after every guess with the result so far. */
+	onsave: (result: Result) => void;
+}
+
+export class Game {
+	readonly mode: Mode;
+	readonly puzzle: number | null;
+	readonly target: RGB;
+	/** Guesses that were already there when the game opened. Those rows don't replay the flip. */
+	readonly restoredCount: number;
+
+	guesses = $state<RGB[]>([]);
+	status = $state<Status>('playing');
 	draft = $state<Draft>(emptyDraft());
+	#lockedHard = $state(false);
+	#onsave: (result: Result) => void;
 
-	init(mode: Mode, puzzle: number, target: RGB) {
-		this.mode = mode;
-		this.puzzle = puzzle;
-		this.target = target;
-		this.draft = emptyDraft();
+	/** Hard mode follows the setting until the first guess, then it's fixed for this game. */
+	hard = $derived(this.guesses.length === 0 ? settings.hard : this.#lockedHard);
+	feedback = $derived(this.guesses.map((g) => evaluateGuess(g, this.target, this.hard)));
+	lastGuess = $derived(this.guesses.at(-1) ?? null);
+	bestMatch = $derived(Math.max(0, ...this.feedback.map((f) => f.match)));
+	finished = $derived(this.status !== 'playing');
 
-		let existing: Result | undefined;
-		if (mode === 'daily') existing = results.daily[puzzle];
-		else if (mode === 'archive') existing = results.archive[puzzle];
-		else
-			existing = results.practice.current
-				? {
-						guesses: results.practice.current.guesses,
-						status: results.practice.current.status,
-						hard: settings.hard
-					}
-				: undefined;
-
-		if (existing) {
-			this.result = existing;
-		} else {
-			this.result = { guesses: [], status: 'playing', hard: settings.hard };
+	constructor(options: GameOptions) {
+		this.mode = options.mode;
+		this.puzzle = options.puzzle;
+		this.target = options.target;
+		this.#onsave = options.onsave;
+		if (options.saved) {
+			this.guesses = options.saved.guesses.map((g) => ({ ...g }));
+			this.status = options.saved.status;
+			this.#lockedHard = options.saved.hard;
 		}
+		this.restoredCount = this.guesses.length;
+		this.draft = this.#nextDraft();
 	}
 
-	#record() {
-		if (this.mode === 'daily') results.recordDaily(this.puzzle, { ...this.result });
-		else if (this.mode === 'archive') results.recordArchive(this.puzzle, { ...this.result });
-	}
-	feedbackFor(i: number) {
-		const guess = this.result.guesses[i];
-		if (!guess) return null;
-		return evaluateGuess(guess, this.target, this.result.hard);
+	get result(): Result {
+		return { guesses: this.guesses, status: this.status, hard: this.hard };
 	}
 
-	bestMatch(): number {
-		if (this.result.guesses.length === 0) return 0;
-		return Math.max(...this.result.guesses.map((g) => evaluateGuess(g, this.target, false).match));
-	}
-
-	dispatch(action: DraftAction) {
-		if (this.result.status !== 'playing') return;
+	dispatch(action: DraftAction): Draft['error'] {
+		if (this.finished) return;
 		this.draft = reduceDraft(this.draft, action);
-	}
-
-	#firstNonExact(): 0 | 1 | 2 {
-		if (this.result.guesses.length === 0) return 0;
-		const last = this.result.guesses[this.result.guesses.length - 1];
-		const fb = evaluateGuess(last, this.target, this.result.hard);
-		const i = (['r', 'g', 'b'] as const).findIndex((c) => fb.channels[c].tier !== 'exact');
-		return (i === -1 ? 0 : i) as 0 | 1 | 2;
+		return this.draft.error;
 	}
 
 	submit(): SubmitOutcome {
-		if (this.result.status !== 'playing') return 'done';
+		if (this.finished) return 'done';
 		const value = draftValue(this.draft);
 		if (!value) return 'empty';
-		if (this.result.guesses.some((g) => isWin(g, value))) return 'duplicate';
+		if (this.guesses.some((g) => sameColor(g, value))) return 'duplicate';
 
-		this.result.guesses.push(value);
-		if (isWin(value, this.target)) {
-			this.result.status = 'won';
-		} else if (this.result.guesses.length >= MAX_GUESSES) {
-			this.result.status = 'lost';
-		}
-		if (this.mode === 'practice') {
-			if (this.result.status === 'playing') {
-				results.practice.current = {
-					target: this.target,
-					guesses: [...this.result.guesses],
-					status: 'playing'
-				};
-				results.savePractice();
-			} else {
-				results.finishPractice(this.target, [...this.result.guesses], this.result.status);
-			}
-		} else {
-			this.#record();
-		}
+		if (this.guesses.length === 0) this.#lockedHard = settings.hard;
+		this.guesses.push(value);
+		if (isWin(value, this.target)) this.status = 'won';
+		else if (this.guesses.length >= MAX_GUESSES) this.status = 'lost';
 
-		if (this.result.status === 'playing' && settings.carryOver) {
-			this.draft = emptyDraft(value, this.#firstNonExact());
-		} else {
-			this.draft = emptyDraft();
-		}
+		this.draft = this.#nextDraft();
+		this.#onsave(this.result);
 		return 'ok';
 	}
 
-	newPractice(target: RGB) {
-		results.startPractice(target);
-		this.result = { guesses: [], status: 'playing', hard: this.result.hard };
-		this.draft = emptyDraft();
+	#nextDraft(): Draft {
+		const last = this.guesses.at(-1);
+		if (!last || this.finished || !settings.carryOver) return emptyDraft();
+		const fb = evaluateGuess(last, this.target, false);
+		const first = CHANNELS.findIndex((c) => fb.channels[c].tier !== 'exact');
+		return emptyDraft(last, Math.max(0, first) as CellIndex);
 	}
 }
-
-export const game = new Game();

@@ -63,4 +63,11 @@ describe('buildShareText', () => {
 		});
 		expect(text.split('\n')[1]).toContain('🟧');
 	});
+
+	it('marks a hard mode loss too', () => {
+		const result = feedbackOf([{ r: 0, g: 0, b: 0 }], 'lost', true);
+		const text = buildShareText({ puzzle: 5, mode: 'daily', result, target, site });
+		expect(text.split('\n')[0]).toBe('RGBcodle #5 X/6*');
+		expect(text.split('\n')[1]).toMatch(/^⬆️⬆️⬆️ \d+%$/);
+	});
 });

@@ -1,45 +1,50 @@
 <script lang="ts">
 	import type { RGB } from '#lib/game/types';
 	import { readableText } from '#lib/game/color';
+	import { swatch } from '#lib/copy';
 
 	let {
 		target,
 		guess,
-		merged,
-		reveal,
-		label
+		label,
+		guessLabel = swatch.you,
+		merged = false,
+		reveal = false,
+		animate = true
 	}: {
-		target: RGB;
+		target: RGB | null;
 		guess: RGB | null;
-		merged: boolean;
-		reveal: boolean;
 		label: string;
+		guessLabel?: string;
+		/** Win state: the divider goes away and both halves read as one colour. */
+		merged?: boolean;
+		/** Loss state: show the target's numbers. */
+		reveal?: boolean;
+		animate?: boolean;
 	} = $props();
 
-	const targetText = $derived(readableText(target));
-	const guessText = $derived(guess ? readableText(guess) : 'dark');
+	const css = (c: RGB) => `rgb(${c.r} ${c.g} ${c.b})`;
+	const nums = (c: RGB) => `${c.r}, ${c.g}, ${c.b}`;
+	const targetTone = $derived(target ? readableText(target) : 'dark');
+	const guessTone = $derived(guess ? readableText(guess) : 'dark');
 </script>
 
-<div class="swatch">
-	<div
-		class="layer target"
-		class:split={!!guess && !merged}
-		style:background={`rgb(${target.r} ${target.g} ${target.b})`}
-	>
-		<span class="corner" class:on-colour={targetText === 'dark'}>{label}</span>
-		{#if reveal}
-			<span class="values" class:on-colour={targetText === 'dark'}>
-				{target.r}, {target.g}, {target.b}
-			</span>
-		{/if}
-	</div>
-	{#if guess && !merged}
-		<div class="divider"></div>
-		<div class="layer guess" style:background={`rgb(${guess.r} ${guess.g} ${guess.b})`}>
-			<span class="values" class:on-colour={guessText === 'dark'}>
-				{guess.r}, {guess.g}, {guess.b}
-			</span>
+<div class="swatch" class:empty={!target} class:animate>
+	{#if target}
+		<div class="half target" class:split={guess && !merged} style:background={css(target)}>
+			<span class="label top {targetTone}">{label}</span>
+			{#if merged || reveal}
+				<span class="label bottom values {targetTone}">{nums(target)}</span>
+			{/if}
 		</div>
+
+		{#if guess}
+			<div class="half guess" class:merged style:background={css(guess)}>
+				<span class="label top {guessTone}">{guessLabel}</span>
+				<span class="label bottom values {guessTone}">{nums(guess)}</span>
+			</div>
+			<div class="divider" class:merged></div>
+		{/if}
 	{/if}
 </div>
 
@@ -49,69 +54,110 @@
 		width: 100%;
 		height: 100%;
 		border-radius: var(--r-swatch);
-		border: 1px solid var(--line);
 		overflow: hidden;
+		/* inset ring instead of a border so light colours still have an edge */
+		box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.08);
 	}
 
-	.layer {
+	.swatch.empty {
+		background: var(--surface-2);
+	}
+
+	.half {
 		position: absolute;
 		inset: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		transition: clip-path 400ms var(--ease);
 	}
 
-	.layer.target.split {
+	.target {
+		transition: clip-path 450ms var(--ease);
+	}
+
+	.target.split {
 		clip-path: inset(0 50% 0 0);
 	}
 
-	.layer.guess {
-		left: 50%;
-		width: 50%;
-		animation: slide-in 400ms var(--ease);
+	.guess {
+		clip-path: inset(0 0 0 50%);
+		transition:
+			background-color 300ms var(--ease),
+			opacity 400ms var(--ease) 650ms;
+	}
+
+	.animate .guess {
+		animation: slide-in 450ms var(--ease);
+	}
+
+	.guess.merged {
+		opacity: 0;
 	}
 
 	@keyframes slide-in {
 		from {
 			clip-path: inset(0 0 0 100%);
 		}
-		to {
-			clip-path: inset(0 0 0 0);
-		}
 	}
 
 	.divider {
 		position: absolute;
-		left: 50%;
 		top: 0;
 		bottom: 0;
+		left: calc(50% - 1px);
 		width: 2px;
 		background: var(--bg);
-		z-index: 1;
+		transition: transform 400ms var(--ease) 650ms;
 	}
 
-	.corner {
+	.divider.merged {
+		transform: scaleY(0);
+	}
+
+	.label {
 		position: absolute;
-		top: var(--sp-2);
-		left: var(--sp-3);
 		font-size: 13px;
 		font-weight: 500;
-		color: rgb(255 255 255 / 0.85);
+		line-height: 1;
+		white-space: nowrap;
 	}
 
-	.corner.on-colour {
-		color: rgb(0 0 0 / 0.65);
+	.label.dark {
+		color: oklch(0 0 0 / 0.62);
+	}
+
+	.label.light {
+		color: oklch(1 0 0 / 0.82);
+	}
+
+	.top {
+		top: var(--sp-3);
+		left: var(--sp-3);
+	}
+
+	.guess .top {
+		left: calc(50% + var(--sp-3));
+	}
+
+	.bottom {
+		bottom: var(--sp-3);
+		left: var(--sp-3);
+	}
+
+	.guess .bottom {
+		left: calc(50% + var(--sp-3));
 	}
 
 	.values {
-		font-weight: 600;
 		font-size: 15px;
-		color: rgb(255 255 255 / 0.95);
-		font-variant-numeric: tabular-nums;
+		font-weight: 600;
+		letter-spacing: 0.01em;
 	}
 
-	.values.on-colour {
-		color: rgb(0 0 0 / 0.8);
+	.target .values {
+		animation: fade 300ms var(--ease) 700ms both;
+	}
+
+	@keyframes fade {
+		from {
+			opacity: 0;
+		}
 	}
 </style>
