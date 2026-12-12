@@ -1,14 +1,26 @@
-export type DialogName = 'help' | 'stats' | 'settings' | null;
+import { puzzleNumberFor } from '../game/date';
+
+export type DialogName = 'help' | 'stats' | 'settings' | 'share';
 
 class Ui {
-	activeDialog = $state<DialogName>(null);
+	dialog = $state<DialogName | null>(null);
+	/** Flips once localStorage has been read. */
+	ready = $state(false);
+	/** Today's puzzle number in the player's timezone. 0 until the app has mounted. */
+	today = $state(0);
+	/** Text for the manual-copy fallback when sharing fails. */
+	shareText = $state('');
 
-	open(name: Exclude<DialogName, null>) {
-		this.activeDialog = name;
+	open(name: DialogName) {
+		this.dialog = name;
 	}
 
 	close() {
-		this.activeDialog = null;
+		this.dialog = null;
+	}
+
+	refreshToday() {
+		this.today = puzzleNumberFor(new Date());
 	}
 }
 

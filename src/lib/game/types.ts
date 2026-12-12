@@ -29,30 +29,21 @@ export interface Result {
 	hard: boolean;
 }
 
+export type CellIndex = 0 | 1 | 2;
+
 export interface Draft {
 	cells: [string, string, string];
-	cursor: 0 | 1 | 2;
+	cursor: CellIndex;
 	fresh: [boolean, boolean, boolean];
 	error?: 'range';
 }
 
-export interface DraftAction {
-	type:
-		| 'digit'
-		| 'backspace'
-		| 'left'
-		| 'right'
-		| 'tab'
-		| 'up'
-		| 'down'
-		| 'set-cursor'
-		| 'paste'
-		| 'reset';
-	digit?: string;
-	amount?: number;
-	shift?: boolean;
-	cursor?: 0 | 1 | 2;
-	value?: RGB;
-	carry?: RGB | null;
-	startCursor?: 0 | 1 | 2;
-}
+export type DraftAction =
+	| { type: 'digit'; digit: string }
+	| { type: 'backspace' }
+	| { type: 'delete' }
+	| { type: 'left' }
+	| { type: 'right' }
+	| { type: 'nudge'; amount: number }
+	| { type: 'set-cursor'; cursor: CellIndex }
+	| { type: 'paste'; value: RGB };

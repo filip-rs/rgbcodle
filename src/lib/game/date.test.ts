@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { puzzleNumberFor, dateForPuzzle, msUntilNextPuzzle } from './date';
+import { puzzleNumberFor, dateForPuzzle, msUntilNextPuzzle, formatCountdown } from './date';
 
 describe('puzzleNumberFor', () => {
 	it('pins the epoch', () => {
@@ -20,12 +20,13 @@ describe('puzzleNumberFor', () => {
 });
 
 describe('dateForPuzzle', () => {
-	it('round-trips via the local calendar date', () => {
-		for (let n = 1; n < 800; n += 37) {
-			const utc = dateForPuzzle(n);
-			const local = new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate());
-			expect(puzzleNumberFor(local)).toBe(n);
-		}
+	it('gives local midnight of the puzzle day', () => {
+		expect(dateForPuzzle(1)).toEqual(new Date(2024, 9, 18));
+		expect(dateForPuzzle(782)).toEqual(new Date(2026, 11, 8));
+	});
+
+	it('round-trips with puzzleNumberFor', () => {
+		for (let n = 1; n < 900; n += 7) expect(puzzleNumberFor(dateForPuzzle(n))).toBe(n);
 	});
 });
 
@@ -38,5 +39,16 @@ describe('msUntilNextPuzzle', () => {
 	it('handles a full day', () => {
 		const now = new Date(2026, 11, 8, 0, 0, 0, 1);
 		expect(msUntilNextPuzzle(now)).toBe(86_399_999);
+	});
+});
+
+describe('formatCountdown', () => {
+	it('pads hours, minutes and seconds', () => {
+		expect(formatCountdown(4 * 3600_000 + 12 * 60_000 + 9_000)).toBe('04:12:09');
+	});
+
+	it('rounds up partial seconds and never goes negative', () => {
+		expect(formatCountdown(1)).toBe('00:00:01');
+		expect(formatCountdown(-5)).toBe('00:00:00');
 	});
 });

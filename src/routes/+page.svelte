@@ -1,63 +1,64 @@
 <script lang="ts">
-	import { browser, dev } from '$app/env';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { dev } from '$app/env';
 	import GameView from '#lib/components/GameView.svelte';
-	import { game } from '#lib/state/game.svelte';
+	import GameSkeleton from '#lib/components/GameSkeleton.svelte';
+	import { Game } from '#lib/state/game.svelte';
+	import { boot } from '#lib/state/boot';
 	import { settings } from '#lib/state/settings.svelte';
 	import { results } from '#lib/state/results.svelte';
-	import { puzzleNumberFor } from '#lib/game/date';
+	import { ui } from '#lib/state/ui.svelte';
 	import { dailyColor } from '#lib/game/puzzle';
 
-	let n = $state(0);
-	let ready = $state(false);
+	let game = $state<Game | null>(null);
+
+	function puzzleNumber() {
+		ui.refreshToday();
+		// ?day=N lets you poke at other days locally. Never in production.
+		const day = dev ? new URLSearchParams(location.search).get('day') : null;
+		return day && /^\d+$/.test(day) ? Number(day) : ui.today;
+	}
+
+	function start() {
+		const n = puzzleNumber();
+		game = new Game({
+			mode: 'daily',
+			puzzle: n,
+			target: dailyColor(n),
+			saved: results.daily[n],
+			onsave: (result) => results.recordDaily(n, result)
+		});
+	}
 
 	onMount(() => {
-		settings.load();
-		results.load();
-		const params = new URLSearchParams(window.location.search);
-		const day = dev ? params.get('day') : null;
-		n = day && /^\d+$/.test(day) ? parseInt(day) : puzzleNumberFor(new Date());
-		game.init('daily', n, dailyColor(n));
-		ready = true;
+		boot();
+		start();
+		if (!settings.seenHelp) ui.open('help');
+
+		// Coming back to a tab left open overnight should give you the new colour,
+		// unless you're halfway through the old one.
+		const onVisible = () => {
+			if (document.visibilityState !== 'visible' || !game) return;
+			if (puzzleNumber() !== game.puzzle && (game.guesses.length === 0 || game.finished)) start();
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		return () => document.removeEventListener('visibilitychange', onVisible);
+	});
+
+	// Another tab played today's game: pick up its guesses.
+	$effect(() => {
+		if (results.version === 0) return;
+		untrack(() => {
+			const saved = game?.puzzle ? results.daily[game.puzzle] : undefined;
+			if (game && saved && saved.guesses.length !== game.guesses.length) start();
+		});
 	});
 </script>
 
-{#if ready && browser}
-	<GameView />
+{#if game}
+	{#key game}
+		<GameView {game} onnextday={start} />
+	{/key}
 {:else}
-	<div class="skeleton">
-		<div class="swatch"></div>
-		<div class="rows">
-			{#each [0, 1, 2, 3, 4, 5] as i (i)}
-				<div class="row"></div>
-			{/each}
-		</div>
-	</div>
+	<GameSkeleton />
 {/if}
-
-<style>
-	.skeleton {
-		display: flex;
-		flex-direction: column;
-		gap: var(--sp-4);
-	}
-
-	.swatch {
-		height: clamp(96px, 24dvh, 320px);
-		border-radius: var(--r-swatch);
-		border: 1px solid var(--line);
-		background: var(--surface-2);
-	}
-
-	.rows {
-		display: flex;
-		flex-direction: column;
-		gap: var(--sp-2);
-	}
-
-	.row {
-		height: 56px;
-		border-radius: var(--r-tile);
-		border: 1px solid var(--line);
-	}
-</style>

@@ -1,92 +1,100 @@
 <script lang="ts">
 	import '../app.css';
+	import { onMount } from 'svelte';
 	import type { LayoutProps } from './$types';
-	import { browser } from '$app/env';
-	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import Header from '#lib/components/Header.svelte';
 	import Toasts from '#lib/components/Toasts.svelte';
+	import HelpDialog from '#lib/components/dialogs/HelpDialog.svelte';
+	import StatsDialog from '#lib/components/dialogs/StatsDialog.svelte';
+	import SettingsDialog from '#lib/components/dialogs/SettingsDialog.svelte';
+	import ShareDialog from '#lib/components/dialogs/ShareDialog.svelte';
+	import { boot } from '#lib/state/boot';
 	import { settings } from '#lib/state/settings.svelte';
-	import { results } from '#lib/state/results.svelte';
+	import { results, RESULTS_KEY, PRACTICE_KEY } from '#lib/state/results.svelte';
+	import { SETTINGS_KEY } from '#lib/state/settings.svelte';
 	import { ui } from '#lib/state/ui.svelte';
-	import { header, meta } from '#lib/copy';
-	import { puzzleNumberFor } from '#lib/game/date';
+	import { meta } from '#lib/copy';
+	import { SITE } from '#lib/game/constants';
 
 	let { children }: LayoutProps = $props();
 
-	const puzzleLabel = $derived.by(() => {
-		const path = page.url.pathname;
-		if (path === '/') {
-			results.load();
-			return header.puzzle(puzzleNumberFor(new Date()));
-		}
-		if (path.startsWith('/practice')) return header.practiceLabel;
-		if (path.startsWith('/archive')) {
-			const n = parseInt(path.split('/')[2] ?? '');
-			return Number.isInteger(n) ? header.archiveLabel(n) : '';
-		}
-		return '';
+	let systemDark = $state(false);
+
+	onMount(() => {
+		boot();
+		const mq = matchMedia('(prefers-color-scheme: dark)');
+		systemDark = mq.matches;
+		const onScheme = () => (systemDark = mq.matches);
+		mq.addEventListener('change', onScheme);
+
+		const onStorage = (e: StorageEvent) => {
+			if (e.key === RESULTS_KEY || e.key === PRACTICE_KEY) results.reloadFromOtherTab();
+			if (e.key === SETTINGS_KEY) settings.load();
+		};
+		addEventListener('storage', onStorage);
+
+		return () => {
+			mq.removeEventListener('change', onScheme);
+			removeEventListener('storage', onStorage);
+		};
 	});
 
 	$effect(() => {
-		if (!browser) return;
-		document.documentElement.dataset.theme =
-			settings.theme === 'system'
-				? window.matchMedia('(prefers-color-scheme: dark)').matches
-					? 'dark'
-					: 'light'
-				: settings.theme;
-		document.documentElement.dataset.highContrast = String(settings.highContrast);
+		if (!ui.ready) return;
+		const root = document.documentElement;
+		const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemDark);
+		root.dataset.theme = dark ? 'dark' : 'light';
+		root.dataset.highContrast = String(settings.highContrast);
 	});
 </script>
 
 <svelte:head>
 	<title>{meta.title}</title>
 	<meta name="description" content={meta.description} />
-	<meta name="theme-color" media="(prefers-color-scheme: light)" content="oklch(0.965 0 0)" />
-	<meta name="theme-color" media="(prefers-color-scheme: dark)" content="oklch(0.18 0 0)" />
+	<meta property="og:title" content={meta.title} />
+	<meta property="og:description" content={meta.description} />
+	<meta property="og:type" content="website" />
+	<meta property="og:url" content="https://{SITE}" />
+	<meta property="og:image" content="https://{SITE}/og.png" />
+	<meta property="og:image:width" content="1200" />
+	<meta property="og:image:height" content="630" />
+	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
 <div class="app">
-	<Header
-		label={puzzleLabel}
-		onarchive={() => goto(resolve('/archive'))}
-		onpractice={() => goto(resolve('/practice'))}
-		onstats={() => ui.open('stats')}
-		onhelp={() => ui.open('help')}
-		onsettings={() => ui.open('settings')}
-	/>
+	<Header />
 	<main>
 		{@render children()}
 	</main>
 </div>
 
+<HelpDialog />
+<StatsDialog />
+<SettingsDialog />
+<ShareDialog />
 <Toasts />
 
 <style>
 	.app {
 		min-height: 100dvh;
-		display: flex;
-		flex-direction: column;
 		max-width: 460px;
 		margin: 0 auto;
+		padding: 0 var(--sp-4);
+		display: flex;
+		flex-direction: column;
 	}
 
 	main {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		padding: var(--sp-3) var(--sp-4) var(--sp-4);
+		padding: var(--sp-1) 0 max(var(--sp-4), env(safe-area-inset-bottom));
 	}
 
 	@media (min-width: 900px) {
 		.app {
-			max-width: none;
-		}
-
-		main {
-			justify-content: center;
+			max-width: 1080px;
+			padding: 0 var(--sp-6);
 		}
 	}
 </style>

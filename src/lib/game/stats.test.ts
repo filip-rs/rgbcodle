@@ -23,7 +23,7 @@ describe('computeStats', () => {
 		expect(s.winPercent).toBe(0);
 		expect(s.currentStreak).toBe(0);
 		expect(s.maxStreak).toBe(0);
-		expect(s.distribution).toEqual([0, 0, 0, 0, 0, 0, 0]);
+		expect(s.distribution).toEqual([0, 0, 0, 0, 0, 0]);
 	});
 
 	it('ignores a game still in progress', () => {
@@ -37,7 +37,7 @@ describe('computeStats', () => {
 		expect(s.played).toBe(1);
 		expect(s.winPercent).toBe(100);
 		expect(s.currentStreak).toBe(1);
-		expect(s.distribution[3]).toBe(1);
+		expect(s.distribution[2]).toBe(1);
 	});
 
 	it('walks back from yesterday when today is unplayed', () => {
@@ -70,6 +70,19 @@ describe('computeStats', () => {
 		const s = computeStats({ 5: won(6) }, 5);
 		expect(s.played).toBe(1);
 		expect(s.currentStreak).toBe(1);
+		expect(s.maxStreak).toBe(1);
+	});
+
+	it('counts losses separately from the distribution', () => {
+		const s = computeStats({ 1: won(6), 2: lost(), 3: lost() }, 3);
+		expect(s.lost).toBe(2);
+		expect(s.won).toBe(1);
+		expect(s.winPercent).toBe(33);
+		expect(s.distribution).toEqual([0, 0, 0, 0, 0, 1]);
+	});
+
+	it('a playing day in the middle breaks the max streak', () => {
+		const s = computeStats({ 1: won(1), 2: playing(2), 3: won(1) }, 4);
 		expect(s.maxStreak).toBe(1);
 	});
 });

@@ -4,49 +4,55 @@ import type { Result } from './types';
 export interface Stats {
 	played: number;
 	won: number;
+	lost: number;
 	winPercent: number;
 	currentStreak: number;
 	maxStreak: number;
+	/** distribution[i] = games won in i + 1 guesses */
 	distribution: number[];
 }
 
 export function computeStats(daily: Record<number, Result>, todayN: number): Stats {
-	const played = Object.values(daily).filter((r) => r.status !== 'playing').length;
-	const won = Object.values(daily).filter((r) => r.status === 'won').length;
-
-	const distribution = new Array<number>(MAX_GUESSES + 1).fill(0);
+	const distribution = new Array<number>(MAX_GUESSES).fill(0);
+	let won = 0;
+	let lost = 0;
 	for (const r of Object.values(daily)) {
-		if (r.status === 'won') distribution[r.guesses.length] += 1;
+		if (r.status === 'won') {
+			won++;
+			distribution[r.guesses.length - 1]++;
+		} else if (r.status === 'lost') lost++;
 	}
+	const played = won + lost;
 
 	let currentStreak = 0;
 	const today = daily[todayN];
-	const start = today && today.status !== 'playing' ? todayN : todayN - 1;
-	for (let n = start; ; n--) {
-		const r = daily[n];
-		if (r && r.status === 'won') currentStreak++;
-		else break;
+	for (
+		let n = today && today.status !== 'playing' ? todayN : todayN - 1;
+		daily[n]?.status === 'won';
+		n--
+	) {
+		currentStreak++;
 	}
 
 	let maxStreak = 0;
 	let run = 0;
-	let prev: number | null = null;
+	let prev = -Infinity;
 	for (const n of Object.keys(daily)
 		.map(Number)
 		.sort((a, b) => a - b)) {
 		if (daily[n].status !== 'won') {
 			run = 0;
-			prev = n;
-			continue;
+		} else {
+			run = n === prev + 1 ? run + 1 : 1;
+			maxStreak = Math.max(maxStreak, run);
 		}
-		run = prev !== null && n === prev + 1 ? run + 1 : 1;
-		maxStreak = Math.max(maxStreak, run);
 		prev = n;
 	}
 
 	return {
 		played,
 		won,
+		lost,
 		winPercent: played === 0 ? 0 : Math.round((won / played) * 100),
 		currentStreak,
 		maxStreak,

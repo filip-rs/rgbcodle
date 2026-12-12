@@ -9,6 +9,8 @@ class Toasts {
 	list = $state<Toast[]>([]);
 
 	show(text: string) {
+		// Mashing Enter shouldn't stack five copies of the same message.
+		if (this.list.some((t) => t.text === text)) return;
 		const id = nextId++;
 		this.list.push({ id, text });
 		setTimeout(() => {
